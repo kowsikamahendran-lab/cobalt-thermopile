@@ -479,12 +479,14 @@ function handlePlayerAction() {
 
 function startLevel(levelNum) {
     gameState.level = levelNum;
-    restartCurrentLevel();
+    restartCurrentLevel(true);
 }
 
-function restartCurrentLevel() {
+function restartCurrentLevel(preserveScore = false) {
     gameState.energy = gameState.maxEnergy;
-    gameState.score = 0;
+    if (!preserveScore) {
+        gameState.score = 0;
+    }
     energyParticles.length = 0;
     feedbackMessage = '';
     feedbackTimer = 0;
