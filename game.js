@@ -24,8 +24,95 @@ const gameState = {
     score: 0,
     energy: 100,
     maxEnergy: 100,
-    entities: []
+    entities: [],
+    player: null
 };
+
+// Player Character (Underground Cobalt Miner)
+class Player {
+    constructor(x, y) {
+        this.width = 34;
+        this.height = 52;
+        this.x = x;
+        this.y = y - this.height;
+        this.vx = 0;
+        this.vy = 0;
+        this.facing = 1; // 1 = right, -1 = left
+        this.state = 'idle'; // 'idle' | 'walk' | 'jump'
+        this.animTimer = 0;
+        this.onGround = true;
+    }
+
+    update(deltaTime) {
+        this.animTimer += deltaTime;
+    }
+
+    render(ctx) {
+        const bob = this.state === 'idle' ? Math.sin(this.animTimer * 3.5) * 1.5 : 0;
+        const walkSwing = this.state === 'walk' ? Math.sin(this.animTimer * 12) * 5 : 0;
+
+        ctx.save();
+        ctx.translate(this.x + this.width / 2, this.y + this.height);
+        ctx.scale(this.facing, 1);
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 15, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Legs
+        ctx.fillStyle = '#162438';
+        ctx.fillRect(-9 + walkSwing * 0.5, -16, 7, 16);
+        ctx.fillRect(2 - walkSwing * 0.5, -16, 7, 16);
+
+        // Boots
+        ctx.fillStyle = '#263b59';
+        ctx.fillRect(-10 + walkSwing * 0.5, -4, 9, 4);
+        ctx.fillRect(1 - walkSwing * 0.5, -4, 9, 4);
+
+        // Thermopile Backpack (cyan energy core)
+        ctx.fillStyle = '#101a29';
+        ctx.fillRect(-16, -38 + bob, 7, 20);
+        ctx.save();
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = '#00e5ff';
+        ctx.fillRect(-14, -34 + bob, 3, 12);
+        ctx.restore();
+
+        // Armored Torso
+        ctx.fillStyle = '#1e3a5f';
+        ctx.fillRect(-10, -38 + bob, 20, 22);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-10, -38 + bob, 20, 22);
+
+        // Chest Core Accent
+        ctx.fillStyle = '#00e5ff';
+        ctx.fillRect(-3, -32 + bob, 6, 6);
+
+        // Helmet
+        ctx.fillStyle = '#172842';
+        ctx.fillRect(-9, -52 + bob, 18, 14);
+        ctx.strokeStyle = '#2e4c78';
+        ctx.strokeRect(-9, -52 + bob, 18, 14);
+
+        // Glowing Cyan Visor
+        ctx.save();
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = '#00e5ff';
+        ctx.fillRect(1, -48 + bob, 8, 5);
+        ctx.restore();
+
+        // Mining Arm
+        ctx.fillStyle = '#223859';
+        ctx.fillRect(4, -35 + bob, 8, 14);
+
+        ctx.restore();
+    }
+}
 
 // HUD Elements
 const hudLevel = document.getElementById('hud-level');
@@ -48,6 +135,8 @@ const dustMotes = Array.from({ length: 36 }, (_, i) => ({
 
 function init() {
     ctx.imageSmoothingEnabled = false;
+    gameState.player = new Player(240, FLOOR_Y);
+    gameState.entities.push(gameState.player);
     setupEngineListeners();
     updateHUD();
     lastTime = performance.now();
