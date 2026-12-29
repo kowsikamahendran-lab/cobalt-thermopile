@@ -185,6 +185,16 @@ const empState = {
     lockTimer: 0
 };
 
+// Level 2 Magnetic Ore Tremor State
+const tremorState = {
+    timer: 0,
+    interval: 13,
+    activeTimer: 0,
+    pullDir: 1,
+    shakeX: 0,
+    shakeY: 0
+};
+
 // Level 1 Introductory Layout Objects
 const level1Objects = {
     thermopileNodes: [
@@ -341,6 +351,47 @@ function updateLevel1Door(deltaTime) {
     }
 }
 
+function updateLevel2Tremors(deltaTime) {
+    if (tremorState.activeTimer > 0) {
+        tremorState.activeTimer -= deltaTime;
+        tremorState.shakeX = (Math.random() - 0.5) * 6;
+        tremorState.shakeY = (Math.random() - 0.5) * 6;
+
+        // Apply gentle magnetic drift without overriding player controls
+        if (gameState.player) {
+            const drift = tremorState.pullDir * 65 * deltaTime;
+            const minX = 62;
+            const maxX = GAME_WIDTH - 62 - gameState.player.width;
+            const nextX = Math.max(minX, Math.min(maxX, gameState.player.x + drift));
+            let blocked = false;
+            for (const obs of getActiveObstacles()) {
+                if (rectsOverlap(nextX, gameState.player.y, gameState.player.width, gameState.player.height, obs.x, obs.y, obs.width, obs.height)) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (!blocked) {
+                gameState.player.x = nextX;
+            }
+        }
+
+        if (tremorState.activeTimer <= 0) {
+            tremorState.activeTimer = 0;
+            tremorState.shakeX = 0;
+            tremorState.shakeY = 0;
+        }
+        return;
+    }
+
+    tremorState.timer += deltaTime;
+    if (tremorState.timer >= tremorState.interval) {
+        tremorState.timer = 0;
+        tremorState.activeTimer = 3.0;
+        tremorState.pullDir *= -1;
+        showFeedback('MAGNETIC ORE TREMOR — REPOSITION!', 2.5);
+    }
+}
+
 function updateLevel2EMP(deltaTime) {
     if (empState.pulseFlash > 0) {
         empState.pulseFlash = Math.max(0, empState.pulseFlash - deltaTime);
@@ -439,6 +490,10 @@ function restartCurrentLevel() {
     empState.lastUsedNode = null;
     empState.lockedNode = null;
     empState.lockTimer = 0;
+    tremorState.timer = 0;
+    tremorState.activeTimer = 0;
+    tremorState.shakeX = 0;
+    tremorState.shakeY = 0;
 
     if (gameState.player) {
         gameState.player.x = 240;
@@ -555,6 +610,7 @@ function update(deltaTime) {
     updateLevel1Door(deltaTime);
     if (gameState.level === 2) {
         updateLevel2EMP(deltaTime);
+        updateLevel2Tremors(deltaTime);
     }
     updateEnergyParticles(deltaTime);
 
@@ -1152,6 +1208,10 @@ function drawLevel1ObjectiveHUD() {
 
 function render() {
     clearCanvas();
+    ctx.save();
+    if (gameState.level === 2 && tremorState.activeTimer > 0) {
+        ctx.translate(tremorState.shakeX, tremorState.shakeY);
+    }
     drawIndustrialBackdrop();
     drawIndustrialStructures();
     drawRockyWallsAndFloor();
@@ -1163,6 +1223,7 @@ function render() {
         drawLevel2Environment();
     }
     renderEntities();
+    ctx.restore();
 
     // Render energy-harvesting particles
     for (const p of energyParticles) {
