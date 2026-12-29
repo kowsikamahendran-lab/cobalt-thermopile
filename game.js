@@ -9,24 +9,59 @@ const GAME_HEIGHT = canvas.height;
 let lastTime = 0;
 let elapsedTime = 0;
 
+// Ambient floating dust particles in the mine
+const dustMotes = Array.from({ length: 36 }, (_, i) => ({
+    x: (i * 97) % GAME_WIDTH,
+    y: (i * 53) % (GAME_HEIGHT - 80) + 40,
+    radius: (i % 3) * 0.6 + 0.8,
+    speedY: -6 - (i % 5) * 2,
+    speedX: ((i % 3) - 1) * 4,
+    alpha: 0.25 + (i % 4) * 0.12
+}));
+
 function init() {
     requestAnimationFrame(gameLoop);
 }
 
 function update(deltaTime) {
     elapsedTime += deltaTime;
+
+    // Update ambient dust motes
+    for (const mote of dustMotes) {
+        mote.y += mote.speedY * deltaTime;
+        mote.x += mote.speedX * deltaTime;
+        if (mote.y < 30) mote.y = GAME_HEIGHT - 70;
+        if (mote.x < 40) mote.x = GAME_WIDTH - 40;
+        if (mote.x > GAME_WIDTH - 40) mote.x = 40;
+    }
 }
 
 function drawIndustrialBackdrop() {
     // Deep underground cavern background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
-    bgGrad.addColorStop(0, '#070b12');
+    bgGrad.addColorStop(0, '#060a11');
+    bgGrad.addColorStop(0.55, '#0b121e');
     bgGrad.addColorStop(1, '#0d1522');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
+    // Distant cavern rock silhouettes
+    ctx.fillStyle = '#090f1a';
+    ctx.beginPath();
+    ctx.moveTo(0, 260);
+    ctx.lineTo(140, 200);
+    ctx.lineTo(290, 240);
+    ctx.lineTo(470, 175);
+    ctx.lineTo(650, 225);
+    ctx.lineTo(820, 185);
+    ctx.lineTo(GAME_WIDTH, 230);
+    ctx.lineTo(GAME_WIDTH, GAME_HEIGHT);
+    ctx.lineTo(0, GAME_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
     // Subtle industrial grid
-    ctx.strokeStyle = 'rgba(31, 111, 235, 0.08)';
+    ctx.strokeStyle = 'rgba(31, 111, 235, 0.07)';
     ctx.lineWidth = 1;
     const gridSize = 40;
     for (let x = 0; x <= GAME_WIDTH; x += gridSize) {
@@ -41,34 +76,208 @@ function drawIndustrialBackdrop() {
         ctx.lineTo(GAME_WIDTH, y);
         ctx.stroke();
     }
+}
 
-    // Cyan energy horizon / conduit line
-    const pulse = 0.35 + 0.2 * Math.sin(elapsedTime * 2.5);
+function drawRockyWallsAndFloor() {
+    // Rocky ceiling
+    ctx.fillStyle = '#111927';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(GAME_WIDTH, 0);
+    ctx.lineTo(GAME_WIDTH, 48);
+    const ceilingPoints = [880, 62, 760, 42, 640, 68, 510, 46, 380, 70, 240, 44, 120, 64, 0, 50];
+    for (let i = 0; i < ceilingPoints.length; i += 2) {
+        ctx.lineTo(ceilingPoints[i], ceilingPoints[i + 1]);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Left rocky wall
+    ctx.fillStyle = '#121b2a';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(54, 0);
+    ctx.lineTo(44, 110);
+    ctx.lineTo(62, 220);
+    ctx.lineTo(40, 340);
+    ctx.lineTo(58, 480);
+    ctx.lineTo(0, 480);
+    ctx.closePath();
+    ctx.fill();
+
+    // Right rocky wall
+    ctx.beginPath();
+    ctx.moveTo(GAME_WIDTH, 0);
+    ctx.lineTo(GAME_WIDTH - 54, 0);
+    ctx.lineTo(GAME_WIDTH - 42, 130);
+    ctx.lineTo(GAME_WIDTH - 64, 250);
+    ctx.lineTo(GAME_WIDTH - 44, 370);
+    ctx.lineTo(GAME_WIDTH - 58, 480);
+    ctx.lineTo(GAME_WIDTH, 480);
+    ctx.closePath();
+    ctx.fill();
+
+    // Embedded cobalt crystal veins on walls
+    const crystals = [
+        { x: 46, y: 155, w: 12, h: 22 },
+        { x: 42, y: 310, w: 14, h: 26 },
+        { x: GAME_WIDTH - 56, y: 195, w: 14, h: 24 },
+        { x: GAME_WIDTH - 52, y: 350, w: 12, h: 20 }
+    ];
+    for (const c of crystals) {
+        ctx.save();
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#1f6feb';
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y);
+        ctx.lineTo(c.x + c.w, c.y - c.h * 0.4);
+        ctx.lineTo(c.x + c.w * 0.7, c.y + c.h * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#00e5ff';
+        ctx.fillRect(c.x + 2, c.y - 2, 4, 6);
+        ctx.restore();
+    }
+
+    // Industrial steel floor
+    ctx.fillStyle = '#141e2e';
+    ctx.fillRect(0, GAME_HEIGHT - 60, GAME_WIDTH, 60);
+
+    // Floor plating seams
+    ctx.strokeStyle = '#223552';
+    ctx.lineWidth = 2;
+    for (let x = 0; x < GAME_WIDTH; x += 80) {
+        ctx.strokeRect(x, GAME_HEIGHT - 60, 80, 60);
+    }
+
+    // Cyan energy conduit line along floor edge
+    const pulse = 0.45 + 0.25 * Math.sin(elapsedTime * 2.5);
+    ctx.save();
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 10;
     ctx.strokeStyle = `rgba(0, 229, 255, ${pulse})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, GAME_HEIGHT - 60);
     ctx.lineTo(GAME_WIDTH, GAME_HEIGHT - 60);
     ctx.stroke();
+    ctx.restore();
+}
+
+function drawIndustrialStructures() {
+    // Vertical steel support pillars
+    const pillarPositions = [180, 480, 780];
+    for (const px of pillarPositions) {
+        ctx.fillStyle = '#172336';
+        ctx.fillRect(px - 10, 45, 20, GAME_HEIGHT - 105);
+        ctx.strokeStyle = '#263b59';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(px - 10, 45, 20, GAME_HEIGHT - 105);
+
+        // Cross-bracing
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.beginPath();
+        for (let y = 60; y < GAME_HEIGHT - 80; y += 45) {
+            ctx.moveTo(px - 10, y);
+            ctx.lineTo(px + 10, y + 30);
+        }
+        ctx.stroke();
+    }
+
+    // Overhead industrial pipework & cyan coolant conduit
+    ctx.fillStyle = '#1b2940';
+    ctx.fillRect(50, 82, GAME_WIDTH - 100, 12);
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.55)';
+    ctx.fillRect(50, 86, GAME_WIDTH - 100, 3);
+}
+
+function drawMiningMachinery() {
+    // Left side: Cobalt Drill & Extractor Rig
+    const rigX = 76;
+    const rigY = GAME_HEIGHT - 170;
+
+    ctx.fillStyle = '#1b283d';
+    ctx.fillRect(rigX, rigY, 72, 110);
+    ctx.strokeStyle = '#2e476b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rigX, rigY, 72, 110);
+
+    // Animated thermopile core inside rig
+    const coreGlow = 0.6 + 0.35 * Math.sin(elapsedTime * 4);
+    ctx.save();
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = `rgba(0, 229, 255, ${coreGlow})`;
+    ctx.fillRect(rigX + 22, rigY + 24, 28, 36);
+    ctx.restore();
+
+    // Drill head
+    const drillOffset = Math.sin(elapsedTime * 10) * 2;
+    ctx.fillStyle = '#334e73';
+    ctx.beginPath();
+    ctx.moveTo(rigX + 16, rigY + 110);
+    ctx.lineTo(rigX + 56, rigY + 110);
+    ctx.lineTo(rigX + 36, rigY + 132 + drillOffset);
+    ctx.closePath();
+    ctx.fill();
+
+    // Right side: Ore Hopper / Conveyor Terminal
+    const hopX = GAME_WIDTH - 158;
+    const hopY = GAME_HEIGHT - 135;
+    ctx.fillStyle = '#182438';
+    ctx.fillRect(hopX, hopY, 82, 75);
+    ctx.strokeStyle = '#2e476b';
+    ctx.strokeRect(hopX, hopY, 82, 75);
+
+    // Status indicator LED on hopper
+    ctx.fillStyle = '#00e5ff';
+    ctx.fillRect(hopX + 10, hopY + 12, 8, 8);
+}
+
+function drawLightingAndParticles() {
+    // Overhead floodlight cones
+    const lightPositions = [240, 480, 720];
+    for (const lx of lightPositions) {
+        const coneGrad = ctx.createRadialGradient(lx, 75, 4, lx, 220, 170);
+        coneGrad.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+        coneGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(lx - 12, 75);
+        ctx.lineTo(lx + 12, 75);
+        ctx.lineTo(lx + 110, GAME_HEIGHT - 60);
+        ctx.lineTo(lx - 110, GAME_HEIGHT - 60);
+        ctx.closePath();
+        ctx.fill();
+
+        // Light fixture
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(lx - 10, 72, 20, 4);
+    }
+
+    // Floating cobalt dust motes
+    for (const mote of dustMotes) {
+        ctx.fillStyle = `rgba(0, 229, 255, ${mote.alpha})`;
+        ctx.beginPath();
+        ctx.arc(mote.x, mote.y, mote.radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
 }
 
 function render() {
     drawIndustrialBackdrop();
+    drawIndustrialStructures();
+    drawRockyWallsAndFloor();
+    drawMiningMachinery();
+    drawLightingAndParticles();
 
-    // Title & interface ready indicator
+    // Subtle center status label (non-intrusive)
     ctx.save();
     ctx.textAlign = 'center';
-
-    ctx.shadowColor = 'rgba(0, 229, 255, 0.6)';
-    ctx.shadowBlur = 16;
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = 'bold 38px "Segoe UI", sans-serif';
-    ctx.fillText('COBALT THERMOPILE', GAME_WIDTH / 2, GAME_HEIGHT / 2 - 18);
-
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '600 15px "Segoe UI", sans-serif';
-    ctx.fillText('UNDERGROUND MINING INTERFACE READY', GAME_WIDTH / 2, GAME_HEIGHT / 2 + 18);
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.75)';
+    ctx.font = 'bold 24px "Segoe UI", sans-serif';
+    ctx.fillText('SECTOR 01 // COBALT EXTRACTION SHAFT', GAME_WIDTH / 2, 140);
     ctx.restore();
 }
 
