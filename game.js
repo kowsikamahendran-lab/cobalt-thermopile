@@ -261,6 +261,41 @@ function showFeedback(message, duration = 2.5) {
     feedbackTimer = duration;
 }
 
+function checkAuxiliaryDoorUnlock() {
+    if (level1Objects.auxiliaryDoor.isOpen) return;
+
+    const bothNodesActive = level1Objects.thermopileNodes.every(n => n.energized);
+    const allEmbersCollected = level1Objects.coolingEmbers.every(e => e.collected);
+
+    if (bothNodesActive && allEmbersCollected) {
+        level1Objects.auxiliaryDoor.isOpen = true;
+        showFeedback('THERMOPILE CHARGED — AUXILIARY DOOR UNLOCKED', 3.5);
+    } else if (bothNodesActive && !allEmbersCollected) {
+        showFeedback('NODES ACTIVE — COLLECT REMAINING EMBERS TO OPEN DOOR', 2.8);
+    }
+}
+
+function updateLevel1Embers() {
+    if (!gameState.player) return;
+
+    const px = gameState.player.x + gameState.player.width / 2;
+    const py = gameState.player.y + gameState.player.height / 2;
+
+    for (const ember of level1Objects.coolingEmbers) {
+        if (ember.collected) continue;
+        const dist = Math.hypot(px - ember.x, py - ember.y);
+        if (dist <= 34) {
+            ember.collected = true;
+            gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + 15);
+            gameState.score += 50;
+            spawnEnergyParticles(ember.x, ember.y, 12);
+            updateHUD();
+            showFeedback('COOLING EMBER COLLECTED (+15 ENERGY)', 1.8);
+            checkAuxiliaryDoorUnlock();
+        }
+    }
+}
+
 function handlePlayerAction() {
     if (gameState.current !== GAME_STATES.PLAYING || !gameState.player) return;
     if (gameState.level !== 1) return;
@@ -276,14 +311,8 @@ function handlePlayerAction() {
             gameState.score += 100;
             spawnEnergyParticles(node.x, node.y, 18);
             updateHUD();
-
-            const bothActive = level1Objects.thermopileNodes.every(n => n.energized);
-            if (bothActive) {
-                level1Objects.auxiliaryDoor.isOpen = true;
-                showFeedback('HEAT GRADIENT ACTIVE — AUXILIARY DOOR UNLOCKED', 3.5);
-            } else {
-                showFeedback(`NODE ${node.id} ENERGIZED (+100 ORE)`, 2.0);
-            }
+            showFeedback(`NODE ${node.id} ENERGIZED (+100 ORE)`, 2.0);
+            checkAuxiliaryDoorUnlock();
             return;
         }
     }
@@ -356,6 +385,9 @@ function update(deltaTime) {
     }
 
     updateEntities(deltaTime);
+    if (gameState.level === 1) {
+        updateLevel1Embers();
+    }
     updateEnergyParticles(deltaTime);
 
     if (feedbackTimer > 0) {
