@@ -333,6 +333,35 @@ function handlePlayerAction() {
     }
 }
 
+function restartCurrentLevel() {
+    gameState.energy = gameState.maxEnergy;
+    gameState.score = 0;
+    energyParticles.length = 0;
+    feedbackMessage = '';
+    feedbackTimer = 0;
+
+    if (gameState.player) {
+        gameState.player.x = 240;
+        gameState.player.y = FLOOR_Y - gameState.player.height;
+        gameState.player.facing = 1;
+        gameState.player.state = 'idle';
+    }
+
+    if (gameState.level === 1) {
+        for (const node of level1Objects.thermopileNodes) {
+            node.energized = false;
+        }
+        for (const ember of level1Objects.coolingEmbers) {
+            ember.collected = false;
+        }
+        level1Objects.auxiliaryDoor.isOpen = false;
+        level1Objects.auxiliaryDoor.openProgress = 0;
+    }
+
+    setGameState(GAME_STATES.PLAYING);
+    showFeedback('SECTOR 01 RESTARTED', 1.5);
+}
+
 function setupEngineListeners() {
     window.addEventListener('keydown', (e) => {
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
@@ -344,6 +373,9 @@ function setupEngineListeners() {
         keys[e.code] = true;
         if (e.key === 'p' || e.key === 'P') {
             togglePause();
+        }
+        if (e.key === 'r' || e.key === 'R') {
+            restartCurrentLevel();
         }
     });
 
@@ -377,9 +409,17 @@ function updateHUD() {
         hudScore.textContent = String(gameState.score).padStart(4, '0');
     }
     if (hudStatus) {
-        hudStatus.textContent = gameState.current === GAME_STATES.PAUSED
-            ? 'SYSTEMS PAUSED'
-            : 'SYSTEMS ONLINE';
+        if (gameState.current === GAME_STATES.PAUSED) {
+            hudStatus.textContent = 'SYSTEMS PAUSED';
+        } else if (gameState.current === GAME_STATES.GAME_OVER) {
+            hudStatus.textContent = 'CORE DEPLETED';
+        } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
+            hudStatus.textContent = 'SECTOR COMPLETE';
+        } else if (gameState.energy <= 25) {
+            hudStatus.textContent = 'LOW ENERGY';
+        } else {
+            hudStatus.textContent = 'SYSTEMS ONLINE';
+        }
     }
 }
 
@@ -401,6 +441,13 @@ function update(deltaTime) {
 
     updateEntities(deltaTime);
     if (gameState.level === 1) {
+        // Gradual thermal suit energy drain
+        gameState.energy = Math.max(0, gameState.energy - 1.8 * deltaTime);
+        updateHUD();
+        if (gameState.energy <= 0) {
+            setGameState(GAME_STATES.GAME_OVER);
+            return;
+        }
         updateLevel1Embers();
         updateLevel1Door(deltaTime);
     }
@@ -802,6 +849,37 @@ function drawOverlayBanner(title, subtitle) {
     ctx.restore();
 }
 
+function drawLevel1ObjectiveHUD() {
+    const activeNodes = level1Objects.thermopileNodes.filter(n => n.energized).length;
+    const totalNodes = level1Objects.thermopileNodes.length;
+    const collectedEmbers = level1Objects.coolingEmbers.filter(e => e.collected).length;
+    const totalEmbers = level1Objects.coolingEmbers.length;
+    const doorOpen = level1Objects.auxiliaryDoor.isOpen;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(11, 16, 24, 0.82)';
+    ctx.fillRect(16, 16, 230, 74);
+    ctx.strokeStyle = '#1f6feb';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(16, 16, 230, 74);
+
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillText('SECTOR 01 OBJECTIVES', 26, 33);
+
+    ctx.font = '11px "Consolas", monospace';
+    ctx.fillStyle = activeNodes === totalNodes ? '#00e5ff' : '#cbd5e1';
+    ctx.fillText(`THERMOPILE NODES : ${activeNodes}/${totalNodes}`, 26, 51);
+
+    ctx.fillStyle = collectedEmbers === totalEmbers ? '#00e5ff' : '#cbd5e1';
+    ctx.fillText(`COOLING EMBERS   : ${collectedEmbers}/${totalEmbers}`, 26, 66);
+
+    ctx.fillStyle = doorOpen ? '#00e5ff' : '#f87171';
+    ctx.fillText(`AUXILIARY DOOR   : ${doorOpen ? 'OPEN' : 'LOCKED'}`, 26, 81);
+    ctx.restore();
+}
+
 function render() {
     clearCanvas();
     drawIndustrialBackdrop();
@@ -840,10 +918,16 @@ function render() {
         ctx.restore();
     }
 
+    if (gameState.level === 1 && gameState.current === GAME_STATES.PLAYING) {
+        drawLevel1ObjectiveHUD();
+    }
+
     if (gameState.current === GAME_STATES.PAUSED) {
-        drawOverlayBanner('SYSTEMS PAUSED', 'Press P to Resume');
+        drawOverlayBanner('SYSTEMS PAUSED', 'Press P to Resume | Press R to Restart');
     } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
-        drawOverlayBanner('SECTOR 01 COMPLETE', 'Thermopile Charged — Ready for Sector 02');
+        drawOverlayBanner('SECTOR 01 COMPLETE', 'Thermopile Charged — Press R to Restart');
+    } else if (gameState.current === GAME_STATES.GAME_OVER) {
+        drawOverlayBanner('THERMAL CORE DEPLETED', 'Press R to Restart Sector 01');
     }
 }
 
