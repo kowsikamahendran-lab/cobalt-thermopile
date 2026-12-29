@@ -989,6 +989,17 @@ function drawLevel1Environment() {
         ctx.beginPath();
         ctx.arc(ember.x, ember.y, ember.radius * 0.28, 0, Math.PI * 2);
         ctx.fill();
+
+        // Orbiting ember spark
+        const sparkAng = elapsedTime * 3.5 + ember.x;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(
+            ember.x + Math.cos(sparkAng) * (ember.radius + 3),
+            ember.y + Math.sin(sparkAng) * (ember.radius + 3),
+            2, 0, Math.PI * 2
+        );
+        ctx.fill();
         ctx.restore();
     }
 
@@ -1188,6 +1199,17 @@ function drawLevel2Environment() {
         ctx.beginPath();
         ctx.arc(ember.x, ember.y, ember.radius * 0.28, 0, Math.PI * 2);
         ctx.fill();
+
+        // Orbiting ember spark
+        const sparkAng = elapsedTime * 3.5 + ember.x;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(
+            ember.x + Math.cos(sparkAng) * (ember.radius + 3),
+            ember.y + Math.sin(sparkAng) * (ember.radius + 3),
+            2, 0, Math.PI * 2
+        );
+        ctx.fill();
         ctx.restore();
     }
 
@@ -1301,6 +1323,21 @@ function render() {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+    }
+
+    // Magnetic tremor interference lines
+    if (gameState.level === 2 && tremorState.activeTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.18)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 4; i++) {
+            const ly = ((elapsedTime * 180 + i * 135) % (FLOOR_Y - 60)) + 50;
+            ctx.beginPath();
+            ctx.moveTo(60, ly);
+            ctx.lineTo(GAME_WIDTH - 60, ly);
+            ctx.stroke();
+        }
         ctx.restore();
     }
 
