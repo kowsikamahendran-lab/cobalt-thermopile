@@ -175,6 +175,16 @@ const energyParticles = [];
 let feedbackMessage = '';
 let feedbackTimer = 0;
 
+// Level 2 EMP Pulse State
+const empState = {
+    timer: 0,
+    interval: 10,
+    pulseFlash: 0,
+    lastUsedNode: null,
+    lockedNode: null,
+    lockTimer: 0
+};
+
 // Level 1 Introductory Layout Objects
 const level1Objects = {
     thermopileNodes: [
@@ -331,6 +341,35 @@ function updateLevel1Door(deltaTime) {
     }
 }
 
+function updateLevel2EMP(deltaTime) {
+    if (empState.pulseFlash > 0) {
+        empState.pulseFlash = Math.max(0, empState.pulseFlash - deltaTime);
+    }
+
+    if (empState.lockTimer > 0) {
+        empState.lockTimer -= deltaTime;
+        if (empState.lockTimer <= 0) {
+            const unlockedId = empState.lockedNode ? empState.lockedNode.id : '';
+            empState.lockedNode = null;
+            empState.lockTimer = 0;
+            showFeedback(`NODE ${unlockedId} AVAILABLE AGAIN`, 2.0);
+        }
+    }
+
+    empState.timer += deltaTime;
+    if (empState.timer >= empState.interval) {
+        empState.timer = 0;
+        empState.pulseFlash = 0.6;
+        if (empState.lastUsedNode) {
+            empState.lockedNode = empState.lastUsedNode;
+            empState.lockTimer = 4.0;
+            showFeedback(`EMP PULSE — NODE ${empState.lockedNode.id} TEMPORARILY LOCKED`, 2.5);
+        } else {
+            showFeedback('EMP PULSE DETECTED', 1.8);
+        }
+    }
+}
+
 function updateLevel1Embers() {
     if (!gameState.player) return;
 
@@ -362,15 +401,24 @@ function handlePlayerAction() {
 
     for (const node of levelObjs.thermopileNodes) {
         const dist = Math.hypot(px - node.x, py - node.y);
-        if (dist <= 58 && !node.energized) {
-            node.energized = true;
-            gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + 15);
-            gameState.score += 100;
-            spawnEnergyParticles(node.x, node.y, 18);
-            updateHUD();
-            showFeedback(`NODE ${node.id} ENERGIZED (+100 ORE)`, 2.0);
-            checkAuxiliaryDoorUnlock();
-            return;
+        if (dist <= 58) {
+            if (gameState.level === 2 && empState.lockedNode === node) {
+                showFeedback(`NODE ${node.id} LOCKED BY EMP`, 1.5);
+                return;
+            }
+            if (!node.energized) {
+                node.energized = true;
+                if (gameState.level === 2) {
+                    empState.lastUsedNode = node;
+                }
+                gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + 15);
+                gameState.score += 100;
+                spawnEnergyParticles(node.x, node.y, 18);
+                updateHUD();
+                showFeedback(`NODE ${node.id} ENERGIZED (+100 ORE)`, 2.0);
+                checkAuxiliaryDoorUnlock();
+                return;
+            }
         }
     }
 }
@@ -386,6 +434,11 @@ function restartCurrentLevel() {
     energyParticles.length = 0;
     feedbackMessage = '';
     feedbackTimer = 0;
+    empState.timer = 0;
+    empState.pulseFlash = 0;
+    empState.lastUsedNode = null;
+    empState.lockedNode = null;
+    empState.lockTimer = 0;
 
     if (gameState.player) {
         gameState.player.x = 240;
@@ -500,6 +553,9 @@ function update(deltaTime) {
     }
     updateLevel1Embers();
     updateLevel1Door(deltaTime);
+    if (gameState.level === 2) {
+        updateLevel2EMP(deltaTime);
+    }
     updateEnergyParticles(deltaTime);
 
     if (feedbackTimer > 0) {
@@ -803,10 +859,29 @@ function drawLevel1Environment() {
         ctx.textAlign = 'center';
         ctx.fillText(`NODE ${node.id}`, node.x, node.y - node.radius - 8);
 
-        if (nearPlayer && !node.energized) {
+        if (nearPlayer && !node.energized && empState.lockedNode !== node) {
             ctx.fillStyle = '#00e5ff';
             ctx.font = 'bold 11px "Segoe UI", sans-serif';
             ctx.fillText('[SPACE] HARVEST', node.x, node.y + node.radius + 16);
+        }
+
+        // Electrical lock effect during EMP
+        if (empState.lockedNode === node) {
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let a = 0; a < 6; a++) {
+                const ang = (Math.PI * 2 * a) / 6 + elapsedTime * 8;
+                const r1 = node.radius + 4;
+                const r2 = node.radius + 12;
+                ctx.moveTo(node.x + Math.cos(ang) * r1, node.y + Math.sin(ang) * r1);
+                ctx.lineTo(node.x + Math.cos(ang + 0.25) * r2, node.y + Math.sin(ang + 0.25) * r2);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#facc15';
+            ctx.font = 'bold 10px "Segoe UI", sans-serif';
+            ctx.fillText('EMP LOCKED', node.x, node.y + node.radius + 16);
         }
         ctx.restore();
     }
@@ -983,10 +1058,29 @@ function drawLevel2Environment() {
         ctx.textAlign = 'center';
         ctx.fillText(`NODE ${node.id}`, node.x, node.y - node.radius - 8);
 
-        if (nearPlayer && !node.energized) {
+        if (nearPlayer && !node.energized && empState.lockedNode !== node) {
             ctx.fillStyle = '#00e5ff';
             ctx.font = 'bold 11px "Segoe UI", sans-serif';
             ctx.fillText('[SPACE] HARVEST', node.x, node.y + node.radius + 16);
+        }
+
+        // Electrical lock effect during EMP
+        if (empState.lockedNode === node) {
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let a = 0; a < 6; a++) {
+                const ang = (Math.PI * 2 * a) / 6 + elapsedTime * 8;
+                const r1 = node.radius + 4;
+                const r2 = node.radius + 12;
+                ctx.moveTo(node.x + Math.cos(ang) * r1, node.y + Math.sin(ang) * r1);
+                ctx.lineTo(node.x + Math.cos(ang + 0.25) * r2, node.y + Math.sin(ang + 0.25) * r2);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#facc15';
+            ctx.font = 'bold 10px "Segoe UI", sans-serif';
+            ctx.fillText('EMP LOCKED', node.x, node.y + node.radius + 16);
         }
         ctx.restore();
     }
@@ -1078,6 +1172,14 @@ function render() {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+    }
+
+    // EMP Pulse screen flash effect
+    if (gameState.level === 2 && empState.pulseFlash > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(56, 189, 248, ${0.22 * (empState.pulseFlash / 0.6)})`;
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
         ctx.restore();
     }
 
