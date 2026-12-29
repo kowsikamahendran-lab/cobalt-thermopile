@@ -253,6 +253,10 @@ function init() {
     requestAnimationFrame(gameLoop);
 }
 
+function getCurrentLevelObjects() {
+    return gameState.level === 2 ? level2Objects : level1Objects;
+}
+
 function getActiveObstacles() {
     if (gameState.level === 2) {
         return solidObstacles.concat(level2Objects.extraStructures);
@@ -298,21 +302,23 @@ function showFeedback(message, duration = 2.5) {
 }
 
 function checkAuxiliaryDoorUnlock() {
-    if (level1Objects.auxiliaryDoor.isOpen) return;
+    const levelObjs = getCurrentLevelObjects();
+    if (levelObjs.auxiliaryDoor.isOpen) return;
 
-    const bothNodesActive = level1Objects.thermopileNodes.every(n => n.energized);
-    const allEmbersCollected = level1Objects.coolingEmbers.every(e => e.collected);
+    const allNodesActive = levelObjs.thermopileNodes.every(n => n.energized);
+    const allEmbersCollected = levelObjs.coolingEmbers.every(e => e.collected);
 
-    if (bothNodesActive && allEmbersCollected) {
-        level1Objects.auxiliaryDoor.isOpen = true;
+    if (allNodesActive && allEmbersCollected) {
+        levelObjs.auxiliaryDoor.isOpen = true;
         showFeedback('THERMOPILE CHARGED — AUXILIARY DOOR UNLOCKED', 3.5);
-    } else if (bothNodesActive && !allEmbersCollected) {
+    } else if (allNodesActive && !allEmbersCollected) {
         showFeedback('NODES ACTIVE — COLLECT REMAINING EMBERS TO OPEN DOOR', 2.8);
     }
 }
 
 function updateLevel1Door(deltaTime) {
-    const door = level1Objects.auxiliaryDoor;
+    const levelObjs = getCurrentLevelObjects();
+    const door = levelObjs.auxiliaryDoor;
     if (door.isOpen && door.openProgress < 1) {
         door.openProgress = Math.min(1, door.openProgress + deltaTime * 1.8);
     }
@@ -328,10 +334,11 @@ function updateLevel1Door(deltaTime) {
 function updateLevel1Embers() {
     if (!gameState.player) return;
 
+    const levelObjs = getCurrentLevelObjects();
     const px = gameState.player.x + gameState.player.width / 2;
     const py = gameState.player.y + gameState.player.height / 2;
 
-    for (const ember of level1Objects.coolingEmbers) {
+    for (const ember of levelObjs.coolingEmbers) {
         if (ember.collected) continue;
         const dist = Math.hypot(px - ember.x, py - ember.y);
         if (dist <= 34) {
@@ -348,12 +355,12 @@ function updateLevel1Embers() {
 
 function handlePlayerAction() {
     if (gameState.current !== GAME_STATES.PLAYING || !gameState.player) return;
-    if (gameState.level !== 1) return;
 
+    const levelObjs = getCurrentLevelObjects();
     const px = gameState.player.x + gameState.player.width / 2;
     const py = gameState.player.y + gameState.player.height / 2;
 
-    for (const node of level1Objects.thermopileNodes) {
+    for (const node of levelObjs.thermopileNodes) {
         const dist = Math.hypot(px - node.x, py - node.y);
         if (dist <= 58 && !node.energized) {
             node.energized = true;
@@ -387,19 +394,18 @@ function restartCurrentLevel() {
         gameState.player.state = 'idle';
     }
 
-    if (gameState.level === 1) {
-        for (const node of level1Objects.thermopileNodes) {
-            node.energized = false;
-        }
-        for (const ember of level1Objects.coolingEmbers) {
-            ember.collected = false;
-        }
-        level1Objects.auxiliaryDoor.isOpen = false;
-        level1Objects.auxiliaryDoor.openProgress = 0;
+    const levelObjs = getCurrentLevelObjects();
+    for (const node of levelObjs.thermopileNodes) {
+        node.energized = false;
     }
+    for (const ember of levelObjs.coolingEmbers) {
+        ember.collected = false;
+    }
+    levelObjs.auxiliaryDoor.isOpen = false;
+    levelObjs.auxiliaryDoor.openProgress = 0;
 
     setGameState(GAME_STATES.PLAYING);
-    showFeedback('SECTOR 01 RESTARTED', 1.5);
+    showFeedback(`SECTOR 0${gameState.level} STARTED`, 1.5);
 }
 
 function setupEngineListeners() {
@@ -485,17 +491,15 @@ function update(deltaTime) {
     }
 
     updateEntities(deltaTime);
-    if (gameState.level === 1) {
-        // Gradual thermal suit energy drain
-        gameState.energy = Math.max(0, gameState.energy - 1.8 * deltaTime);
-        updateHUD();
-        if (gameState.energy <= 0) {
-            setGameState(GAME_STATES.GAME_OVER);
-            return;
-        }
-        updateLevel1Embers();
-        updateLevel1Door(deltaTime);
+    const drainRate = gameState.level === 2 ? 2.4 : 1.8;
+    gameState.energy = Math.max(0, gameState.energy - drainRate * deltaTime);
+    updateHUD();
+    if (gameState.energy <= 0) {
+        setGameState(GAME_STATES.GAME_OVER);
+        return;
     }
+    updateLevel1Embers();
+    updateLevel1Door(deltaTime);
     updateEnergyParticles(deltaTime);
 
     if (feedbackTimer > 0) {
@@ -929,14 +933,35 @@ function drawLevel2Environment() {
         ctx.lineTo(nodes[i].x, nodes[i].y);
     }
     ctx.stroke();
+
+    // Energy-flow pulses along active connected segments
+    for (let i = 0; i < nodes.length - 1; i++) {
+        if (nodes[i].energized && nodes[i + 1].energized) {
+            for (let p = 0; p < 2; p++) {
+                const t = (elapsedTime * 0.9 + p * 0.5) % 1;
+                const fx = nodes[i].x + (nodes[i + 1].x - nodes[i].x) * t;
+                const fy = nodes[i].y + (nodes[i + 1].y - nodes[i].y) * t;
+                ctx.shadowColor = '#00e5ff';
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = '#e0f2fe';
+                ctx.beginPath();
+                ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
     ctx.restore();
 
     // Multi-Node Thermopile Nodes
+    const px = gameState.player ? gameState.player.x + gameState.player.width / 2 : -999;
+    const py = gameState.player ? gameState.player.y + gameState.player.height / 2 : -999;
+
     for (const node of nodes) {
         const pulse = 0.5 + 0.3 * Math.sin(elapsedTime * 3);
+        const nearPlayer = Math.hypot(px - node.x, py - node.y) <= 58;
         ctx.save();
         ctx.fillStyle = '#162336';
-        ctx.strokeStyle = node.energized ? '#00e5ff' : '#2e4a73';
+        ctx.strokeStyle = node.energized ? '#00e5ff' : (nearPlayer ? '#7dd3fc' : '#2e4a73');
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
@@ -957,6 +982,12 @@ function drawLevel2Environment() {
         ctx.font = 'bold 11px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(`NODE ${node.id}`, node.x, node.y - node.radius - 8);
+
+        if (nearPlayer && !node.energized) {
+            ctx.fillStyle = '#00e5ff';
+            ctx.font = 'bold 11px "Segoe UI", sans-serif';
+            ctx.fillText('[SPACE] HARVEST', node.x, node.y + node.radius + 16);
+        }
         ctx.restore();
     }
 
