@@ -170,6 +170,11 @@ const solidObstacles = [
     { x: GAME_WIDTH - 158, y: FLOOR_Y - 75, width: 82, height: 75 } // Ore Hopper
 ];
 
+// Energy-harvesting particles & feedback
+const energyParticles = [];
+let feedbackMessage = '';
+let feedbackTimer = 0;
+
 // Level 1 Introductory Layout Objects
 const level1Objects = {
     thermopileNodes: [
@@ -223,10 +228,74 @@ function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
     return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
+function spawnEnergyParticles(x, y, count = 14) {
+    for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 40 + Math.random() * 70;
+        energyParticles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 0.6 + Math.random() * 0.3,
+            maxLife: 0.9,
+            radius: 2 + Math.random() * 2
+        });
+    }
+}
+
+function updateEnergyParticles(deltaTime) {
+    for (let i = energyParticles.length - 1; i >= 0; i--) {
+        const p = energyParticles[i];
+        p.x += p.vx * deltaTime;
+        p.y += p.vy * deltaTime;
+        p.life -= deltaTime;
+        if (p.life <= 0) {
+            energyParticles.splice(i, 1);
+        }
+    }
+}
+
+function showFeedback(message, duration = 2.5) {
+    feedbackMessage = message;
+    feedbackTimer = duration;
+}
+
+function handlePlayerAction() {
+    if (gameState.current !== GAME_STATES.PLAYING || !gameState.player) return;
+    if (gameState.level !== 1) return;
+
+    const px = gameState.player.x + gameState.player.width / 2;
+    const py = gameState.player.y + gameState.player.height / 2;
+
+    for (const node of level1Objects.thermopileNodes) {
+        const dist = Math.hypot(px - node.x, py - node.y);
+        if (dist <= 58 && !node.energized) {
+            node.energized = true;
+            gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + 15);
+            gameState.score += 100;
+            spawnEnergyParticles(node.x, node.y, 18);
+            updateHUD();
+
+            const bothActive = level1Objects.thermopileNodes.every(n => n.energized);
+            if (bothActive) {
+                level1Objects.auxiliaryDoor.isOpen = true;
+                showFeedback('HEAT GRADIENT ACTIVE — AUXILIARY DOOR UNLOCKED', 3.5);
+            } else {
+                showFeedback(`NODE ${node.id} ENERGIZED (+100 ORE)`, 2.0);
+            }
+            return;
+        }
+    }
+}
+
 function setupEngineListeners() {
     window.addEventListener('keydown', (e) => {
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
             e.preventDefault();
+        }
+        if (e.code === 'Space' && !keys['Space']) {
+            handlePlayerAction();
         }
         keys[e.code] = true;
         if (e.key === 'p' || e.key === 'P') {
@@ -287,6 +356,11 @@ function update(deltaTime) {
     }
 
     updateEntities(deltaTime);
+    updateEnergyParticles(deltaTime);
+
+    if (feedbackTimer > 0) {
+        feedbackTimer = Math.max(0, feedbackTimer - deltaTime);
+    }
 }
 
 function updateEntities(deltaTime) {
@@ -537,14 +611,33 @@ function drawLevel1Environment() {
     ctx.moveTo(nodeA.x, nodeA.y);
     ctx.lineTo(nodeB.x, nodeB.y);
     ctx.stroke();
+
+    // Active heat-gradient energy-flow pulses when both nodes are energized
+    if (nodeA.energized && nodeB.energized) {
+        for (let i = 0; i < 3; i++) {
+            const t = ((elapsedTime * 0.8 + i / 3) % 1);
+            const fx = nodeA.x + (nodeB.x - nodeA.x) * t;
+            const fy = nodeA.y + (nodeB.y - nodeA.y) * t;
+            ctx.shadowColor = '#00e5ff';
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = '#e0f2fe';
+            ctx.beginPath();
+            ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
     ctx.restore();
 
     // Two-Node Cobalt-Alloy Thermopile
+    const px = gameState.player ? gameState.player.x + gameState.player.width / 2 : -999;
+    const py = gameState.player ? gameState.player.y + gameState.player.height / 2 : -999;
+
     for (const node of level1Objects.thermopileNodes) {
         const pulse = 0.5 + 0.3 * Math.sin(elapsedTime * 3);
+        const nearPlayer = Math.hypot(px - node.x, py - node.y) <= 58;
         ctx.save();
         ctx.fillStyle = '#162336';
-        ctx.strokeStyle = node.energized ? '#00e5ff' : '#2e4a73';
+        ctx.strokeStyle = node.energized ? '#00e5ff' : (nearPlayer ? '#7dd3fc' : '#2e4a73');
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
@@ -565,6 +658,12 @@ function drawLevel1Environment() {
         ctx.font = 'bold 11px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(`NODE ${node.id}`, node.x, node.y - node.radius - 8);
+
+        if (nearPlayer && !node.energized) {
+            ctx.fillStyle = '#00e5ff';
+            ctx.font = 'bold 11px "Segoe UI", sans-serif';
+            ctx.fillText('[SPACE] HARVEST', node.x, node.y + node.radius + 16);
+        }
         ctx.restore();
     }
 
@@ -655,6 +754,32 @@ function render() {
         drawLevel1Environment();
     }
     renderEntities();
+
+    // Render energy-harvesting particles
+    for (const p of energyParticles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = '#00e5ff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Interaction feedback banner
+    if (feedbackTimer > 0 && feedbackMessage) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(13, 21, 34, 0.85)';
+        ctx.fillRect(GAME_WIDTH / 2 - 210, 108, 420, 28);
+        ctx.strokeStyle = '#00e5ff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(GAME_WIDTH / 2 - 210, 108, 420, 28);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = 'bold 12px "Segoe UI", sans-serif';
+        ctx.fillText(feedbackMessage, GAME_WIDTH / 2, 126);
+        ctx.restore();
+    }
 
     if (gameState.current === GAME_STATES.PAUSED) {
         drawOverlayBanner('SYSTEMS PAUSED', 'Press P to Resume');
