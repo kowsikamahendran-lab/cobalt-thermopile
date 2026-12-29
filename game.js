@@ -170,6 +170,26 @@ const solidObstacles = [
     { x: GAME_WIDTH - 158, y: FLOOR_Y - 75, width: 82, height: 75 } // Ore Hopper
 ];
 
+// Level 1 Introductory Layout Objects
+const level1Objects = {
+    thermopileNodes: [
+        { id: 'A', x: 340, y: 250, radius: 22, energized: false },
+        { id: 'B', x: 620, y: 250, radius: 22, energized: false }
+    ],
+    coolingEmbers: [
+        { x: 480, y: 365, radius: 14, collected: false },
+        { x: 260, y: 175, radius: 14, collected: false },
+        { x: 700, y: 175, radius: 14, collected: false }
+    ],
+    auxiliaryDoor: {
+        x: GAME_WIDTH - 112,
+        y: FLOOR_Y - 96,
+        width: 44,
+        height: 96,
+        isOpen: false
+    }
+};
+
 // HUD Elements
 const hudLevel = document.getElementById('hud-level');
 const hudEnergyFill = document.getElementById('hud-energy-fill');
@@ -499,6 +519,104 @@ function drawLightingAndParticles() {
     }
 }
 
+function drawLevel1Environment() {
+    const [nodeA, nodeB] = level1Objects.thermopileNodes;
+
+    // Cobalt-alloy thermopile conduit connecting Node A and Node B
+    ctx.save();
+    ctx.strokeStyle = '#1f6feb';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(nodeA.x, nodeA.y);
+    ctx.lineTo(nodeB.x, nodeB.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(nodeA.x, nodeA.y);
+    ctx.lineTo(nodeB.x, nodeB.y);
+    ctx.stroke();
+    ctx.restore();
+
+    // Two-Node Cobalt-Alloy Thermopile
+    for (const node of level1Objects.thermopileNodes) {
+        const pulse = 0.5 + 0.3 * Math.sin(elapsedTime * 3);
+        ctx.save();
+        ctx.fillStyle = '#162336';
+        ctx.strokeStyle = node.energized ? '#00e5ff' : '#2e4a73';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = node.energized ? 18 : 8;
+        ctx.fillStyle = node.energized
+            ? '#00e5ff'
+            : `rgba(31, 111, 235, ${pulse + 0.25})`;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = 'bold 11px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`NODE ${node.id}`, node.x, node.y - node.radius - 8);
+        ctx.restore();
+    }
+
+    // Cooling Embers
+    for (const ember of level1Objects.coolingEmbers) {
+        if (ember.collected) continue;
+        const flicker = 0.65 + 0.3 * Math.sin(elapsedTime * 5 + ember.x);
+        ctx.save();
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = `rgba(56, 189, 248, ${flicker})`;
+        ctx.beginPath();
+        ctx.arc(ember.x, ember.y, ember.radius * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(ember.x, ember.y, ember.radius * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Auxiliary Door
+    const door = level1Objects.auxiliaryDoor;
+    ctx.save();
+    ctx.fillStyle = '#111a28';
+    ctx.fillRect(door.x - 4, door.y - 4, door.width + 8, door.height + 4);
+    ctx.strokeStyle = door.isOpen ? '#00e5ff' : '#334e73';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(door.x - 4, door.y - 4, door.width + 8, door.height + 4);
+
+    if (!door.isOpen) {
+        ctx.fillStyle = '#1b2a40';
+        ctx.fillRect(door.x, door.y, door.width, door.height);
+        ctx.strokeStyle = '#283f61';
+        for (let y = door.y + 16; y < door.y + door.height; y += 16) {
+            ctx.beginPath();
+            ctx.moveTo(door.x, y);
+            ctx.lineTo(door.x + door.width, y);
+            ctx.stroke();
+        }
+    } else {
+        ctx.fillStyle = 'rgba(0, 229, 255, 0.2)';
+        ctx.fillRect(door.x, door.y, door.width, door.height);
+    }
+
+    // Door status light
+    ctx.fillStyle = door.isOpen ? '#00e5ff' : '#ef4444';
+    ctx.fillRect(door.x + door.width / 2 - 4, door.y - 12, 8, 5);
+    ctx.restore();
+}
+
 function renderEntities() {
     for (const entity of gameState.entities) {
         if (typeof entity.render === 'function') {
@@ -533,6 +651,9 @@ function render() {
     drawRockyWallsAndFloor();
     drawMiningMachinery();
     drawLightingAndParticles();
+    if (gameState.level === 1) {
+        drawLevel1Environment();
+    }
     renderEntities();
 
     if (gameState.current === GAME_STATES.PAUSED) {
