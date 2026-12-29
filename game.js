@@ -191,7 +191,8 @@ const level1Objects = {
         y: FLOOR_Y - 96,
         width: 44,
         height: 96,
-        isOpen: false
+        isOpen: false,
+        openProgress: 0
     }
 };
 
@@ -272,6 +273,20 @@ function checkAuxiliaryDoorUnlock() {
         showFeedback('THERMOPILE CHARGED — AUXILIARY DOOR UNLOCKED', 3.5);
     } else if (bothNodesActive && !allEmbersCollected) {
         showFeedback('NODES ACTIVE — COLLECT REMAINING EMBERS TO OPEN DOOR', 2.8);
+    }
+}
+
+function updateLevel1Door(deltaTime) {
+    const door = level1Objects.auxiliaryDoor;
+    if (door.isOpen && door.openProgress < 1) {
+        door.openProgress = Math.min(1, door.openProgress + deltaTime * 1.8);
+    }
+
+    if (door.isOpen && door.openProgress >= 0.8 && gameState.player) {
+        const p = gameState.player;
+        if (rectsOverlap(p.x, p.y, p.width, p.height, door.x, door.y, door.width, door.height)) {
+            setGameState(GAME_STATES.LEVEL_COMPLETE);
+        }
     }
 }
 
@@ -387,6 +402,7 @@ function update(deltaTime) {
     updateEntities(deltaTime);
     if (gameState.level === 1) {
         updateLevel1Embers();
+        updateLevel1Door(deltaTime);
     }
     updateEnergyParticles(deltaTime);
 
@@ -727,24 +743,35 @@ function drawLevel1Environment() {
     ctx.lineWidth = 2;
     ctx.strokeRect(door.x - 4, door.y - 4, door.width + 8, door.height + 4);
 
-    if (!door.isOpen) {
-        ctx.fillStyle = '#1b2a40';
+    // Glowing exit portal behind the door
+    if (door.openProgress > 0) {
+        ctx.fillStyle = `rgba(0, 229, 255, ${0.25 * door.openProgress})`;
         ctx.fillRect(door.x, door.y, door.width, door.height);
+    }
+
+    // Sliding blast door panel
+    const panelHeight = door.height * (1 - door.openProgress);
+    if (panelHeight > 1) {
+        ctx.fillStyle = '#1b2a40';
+        ctx.fillRect(door.x, door.y, door.width, panelHeight);
         ctx.strokeStyle = '#283f61';
-        for (let y = door.y + 16; y < door.y + door.height; y += 16) {
+        for (let y = door.y + 16; y < door.y + panelHeight; y += 16) {
             ctx.beginPath();
             ctx.moveTo(door.x, y);
             ctx.lineTo(door.x + door.width, y);
             ctx.stroke();
         }
-    } else {
-        ctx.fillStyle = 'rgba(0, 229, 255, 0.2)';
-        ctx.fillRect(door.x, door.y, door.width, door.height);
     }
 
-    // Door status light
+    // Door status light & exit label
     ctx.fillStyle = door.isOpen ? '#00e5ff' : '#ef4444';
     ctx.fillRect(door.x + door.width / 2 - 4, door.y - 12, 8, 5);
+    if (door.isOpen) {
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = 'bold 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('EXIT', door.x + door.width / 2, door.y - 18);
+    }
     ctx.restore();
 }
 
@@ -815,6 +842,8 @@ function render() {
 
     if (gameState.current === GAME_STATES.PAUSED) {
         drawOverlayBanner('SYSTEMS PAUSED', 'Press P to Resume');
+    } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
+        drawOverlayBanner('SECTOR 01 COMPLETE', 'Thermopile Charged — Ready for Sector 02');
     }
 }
 
