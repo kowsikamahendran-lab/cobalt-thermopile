@@ -1,10 +1,37 @@
-// Cobalt Thermopile - Main Game Script
+// Cobalt Thermopile - Main Game Script (Engine & State Management)
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
+// Game Dimensions
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
+const FLOOR_Y = GAME_HEIGHT - 60;
+
+// Game States
+const GAME_STATES = {
+    MENU: 'MENU',
+    PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
+    LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+    GAME_OVER: 'GAME_OVER'
+};
+
+// Central Engine State
+const gameState = {
+    current: GAME_STATES.PLAYING,
+    level: 1,
+    score: 0,
+    energy: 100,
+    maxEnergy: 100,
+    entities: []
+};
+
+// HUD Elements
+const hudLevel = document.getElementById('hud-level');
+const hudEnergyFill = document.getElementById('hud-energy-fill');
+const hudScore = document.getElementById('hud-score');
+const hudStatus = document.getElementById('hud-status');
 
 let lastTime = 0;
 let elapsedTime = 0;
@@ -20,24 +47,84 @@ const dustMotes = Array.from({ length: 36 }, (_, i) => ({
 }));
 
 function init() {
+    ctx.imageSmoothingEnabled = false;
+    setupEngineListeners();
+    updateHUD();
+    lastTime = performance.now();
     requestAnimationFrame(gameLoop);
 }
 
+function setupEngineListeners() {
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'p' || e.key === 'P') {
+            togglePause();
+        }
+    });
+}
+
+function setGameState(newState) {
+    gameState.current = newState;
+    updateHUD();
+}
+
+function togglePause() {
+    if (gameState.current === GAME_STATES.PLAYING) {
+        setGameState(GAME_STATES.PAUSED);
+    } else if (gameState.current === GAME_STATES.PAUSED) {
+        setGameState(GAME_STATES.PLAYING);
+    }
+}
+
+function updateHUD() {
+    if (hudLevel) {
+        hudLevel.textContent = `SECTOR 0${gameState.level}`;
+    }
+    if (hudEnergyFill) {
+        const pct = Math.max(0, Math.min(100, (gameState.energy / gameState.maxEnergy) * 100));
+        hudEnergyFill.style.width = `${pct}%`;
+    }
+    if (hudScore) {
+        hudScore.textContent = String(gameState.score).padStart(4, '0');
+    }
+    if (hudStatus) {
+        hudStatus.textContent = gameState.current === GAME_STATES.PAUSED
+            ? 'SYSTEMS PAUSED'
+            : 'SYSTEMS ONLINE';
+    }
+}
+
 function update(deltaTime) {
+    if (gameState.current !== GAME_STATES.PLAYING) {
+        return;
+    }
+
     elapsedTime += deltaTime;
 
     // Update ambient dust motes
     for (const mote of dustMotes) {
         mote.y += mote.speedY * deltaTime;
         mote.x += mote.speedX * deltaTime;
-        if (mote.y < 30) mote.y = GAME_HEIGHT - 70;
+        if (mote.y < 30) mote.y = FLOOR_Y - 10;
         if (mote.x < 40) mote.x = GAME_WIDTH - 40;
         if (mote.x > GAME_WIDTH - 40) mote.x = 40;
     }
+
+    updateEntities(deltaTime);
+}
+
+function updateEntities(deltaTime) {
+    for (const entity of gameState.entities) {
+        if (typeof entity.update === 'function') {
+            entity.update(deltaTime);
+        }
+    }
+}
+
+function clearCanvas() {
+    ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 }
 
 function drawIndustrialBackdrop() {
-    // Deep underground cavern background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
     bgGrad.addColorStop(0, '#060a11');
     bgGrad.addColorStop(0.55, '#0b121e');
@@ -100,8 +187,8 @@ function drawRockyWallsAndFloor() {
     ctx.lineTo(44, 110);
     ctx.lineTo(62, 220);
     ctx.lineTo(40, 340);
-    ctx.lineTo(58, 480);
-    ctx.lineTo(0, 480);
+    ctx.lineTo(58, FLOOR_Y);
+    ctx.lineTo(0, FLOOR_Y);
     ctx.closePath();
     ctx.fill();
 
@@ -112,8 +199,8 @@ function drawRockyWallsAndFloor() {
     ctx.lineTo(GAME_WIDTH - 42, 130);
     ctx.lineTo(GAME_WIDTH - 64, 250);
     ctx.lineTo(GAME_WIDTH - 44, 370);
-    ctx.lineTo(GAME_WIDTH - 58, 480);
-    ctx.lineTo(GAME_WIDTH, 480);
+    ctx.lineTo(GAME_WIDTH - 58, FLOOR_Y);
+    ctx.lineTo(GAME_WIDTH, FLOOR_Y);
     ctx.closePath();
     ctx.fill();
 
@@ -142,13 +229,13 @@ function drawRockyWallsAndFloor() {
 
     // Industrial steel floor
     ctx.fillStyle = '#141e2e';
-    ctx.fillRect(0, GAME_HEIGHT - 60, GAME_WIDTH, 60);
+    ctx.fillRect(0, FLOOR_Y, GAME_WIDTH, 60);
 
     // Floor plating seams
     ctx.strokeStyle = '#223552';
     ctx.lineWidth = 2;
     for (let x = 0; x < GAME_WIDTH; x += 80) {
-        ctx.strokeRect(x, GAME_HEIGHT - 60, 80, 60);
+        ctx.strokeRect(x, FLOOR_Y, 80, 60);
     }
 
     // Cyan energy conduit line along floor edge
@@ -159,26 +246,24 @@ function drawRockyWallsAndFloor() {
     ctx.strokeStyle = `rgba(0, 229, 255, ${pulse})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, GAME_HEIGHT - 60);
-    ctx.lineTo(GAME_WIDTH, GAME_HEIGHT - 60);
+    ctx.moveTo(0, FLOOR_Y);
+    ctx.lineTo(GAME_WIDTH, FLOOR_Y);
     ctx.stroke();
     ctx.restore();
 }
 
 function drawIndustrialStructures() {
-    // Vertical steel support pillars
     const pillarPositions = [180, 480, 780];
     for (const px of pillarPositions) {
         ctx.fillStyle = '#172336';
-        ctx.fillRect(px - 10, 45, 20, GAME_HEIGHT - 105);
+        ctx.fillRect(px - 10, 45, 20, FLOOR_Y - 45);
         ctx.strokeStyle = '#263b59';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(px - 10, 45, 20, GAME_HEIGHT - 105);
+        ctx.strokeRect(px - 10, 45, 20, FLOOR_Y - 45);
 
-        // Cross-bracing
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
         ctx.beginPath();
-        for (let y = 60; y < GAME_HEIGHT - 80; y += 45) {
+        for (let y = 60; y < FLOOR_Y - 20; y += 45) {
             ctx.moveTo(px - 10, y);
             ctx.lineTo(px + 10, y + 30);
         }
@@ -193,9 +278,8 @@ function drawIndustrialStructures() {
 }
 
 function drawMiningMachinery() {
-    // Left side: Cobalt Drill & Extractor Rig
     const rigX = 76;
-    const rigY = GAME_HEIGHT - 170;
+    const rigY = FLOOR_Y - 110;
 
     ctx.fillStyle = '#1b283d';
     ctx.fillRect(rigX, rigY, 72, 110);
@@ -203,7 +287,6 @@ function drawMiningMachinery() {
     ctx.lineWidth = 2;
     ctx.strokeRect(rigX, rigY, 72, 110);
 
-    // Animated thermopile core inside rig
     const coreGlow = 0.6 + 0.35 * Math.sin(elapsedTime * 4);
     ctx.save();
     ctx.shadowColor = '#00e5ff';
@@ -212,7 +295,6 @@ function drawMiningMachinery() {
     ctx.fillRect(rigX + 22, rigY + 24, 28, 36);
     ctx.restore();
 
-    // Drill head
     const drillOffset = Math.sin(elapsedTime * 10) * 2;
     ctx.fillStyle = '#334e73';
     ctx.beginPath();
@@ -222,21 +304,18 @@ function drawMiningMachinery() {
     ctx.closePath();
     ctx.fill();
 
-    // Right side: Ore Hopper / Conveyor Terminal
     const hopX = GAME_WIDTH - 158;
-    const hopY = GAME_HEIGHT - 135;
+    const hopY = FLOOR_Y - 75;
     ctx.fillStyle = '#182438';
     ctx.fillRect(hopX, hopY, 82, 75);
     ctx.strokeStyle = '#2e476b';
     ctx.strokeRect(hopX, hopY, 82, 75);
 
-    // Status indicator LED on hopper
     ctx.fillStyle = '#00e5ff';
     ctx.fillRect(hopX + 10, hopY + 12, 8, 8);
 }
 
 function drawLightingAndParticles() {
-    // Overhead floodlight cones
     const lightPositions = [240, 480, 720];
     for (const lx of lightPositions) {
         const coneGrad = ctx.createRadialGradient(lx, 75, 4, lx, 220, 170);
@@ -246,17 +325,15 @@ function drawLightingAndParticles() {
         ctx.beginPath();
         ctx.moveTo(lx - 12, 75);
         ctx.lineTo(lx + 12, 75);
-        ctx.lineTo(lx + 110, GAME_HEIGHT - 60);
-        ctx.lineTo(lx - 110, GAME_HEIGHT - 60);
+        ctx.lineTo(lx + 110, FLOOR_Y);
+        ctx.lineTo(lx - 110, FLOOR_Y);
         ctx.closePath();
         ctx.fill();
 
-        // Light fixture
         ctx.fillStyle = '#e0f2fe';
         ctx.fillRect(lx - 10, 72, 20, 4);
     }
 
-    // Floating cobalt dust motes
     for (const mote of dustMotes) {
         ctx.fillStyle = `rgba(0, 229, 255, ${mote.alpha})`;
         ctx.beginPath();
@@ -265,24 +342,49 @@ function drawLightingAndParticles() {
     }
 }
 
+function renderEntities() {
+    for (const entity of gameState.entities) {
+        if (typeof entity.render === 'function') {
+            entity.render(ctx);
+        }
+    }
+}
+
+function drawOverlayBanner(title, subtitle) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 10, 17, 0.72)';
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 34px "Segoe UI", sans-serif';
+    ctx.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 10);
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '600 15px "Segoe UI", sans-serif';
+    ctx.fillText(subtitle, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
+    ctx.restore();
+}
+
 function render() {
+    clearCanvas();
     drawIndustrialBackdrop();
     drawIndustrialStructures();
     drawRockyWallsAndFloor();
     drawMiningMachinery();
     drawLightingAndParticles();
+    renderEntities();
 
-    // Subtle center status label (non-intrusive)
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.75)';
-    ctx.font = 'bold 24px "Segoe UI", sans-serif';
-    ctx.fillText('SECTOR 01 // COBALT EXTRACTION SHAFT', GAME_WIDTH / 2, 140);
-    ctx.restore();
+    if (gameState.current === GAME_STATES.PAUSED) {
+        drawOverlayBanner('SYSTEMS PAUSED', 'Press P to Resume');
+    }
 }
 
 function gameLoop(timestamp) {
-    const deltaTime = Math.min((timestamp - lastTime) / 1000, 0.1) || 0;
+    const deltaTime = Math.min((timestamp - lastTime) / 1000, 0.05) || 0;
     lastTime = timestamp;
 
     update(deltaTime);
