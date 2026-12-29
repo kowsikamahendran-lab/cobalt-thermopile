@@ -7,8 +7,41 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="game-container">
-        <canvas id="gameCanvas" width="960" height="540"></canvas>
+    <div id="game-wrapper">
+        <header id="hud-top">
+            <div class="hud-brand">
+                <span class="status-led"></span>
+                <span class="brand-title">COBALT THERMOPILE</span>
+                <span class="sector-tag" id="hud-level">SECTOR 01</span>
+            </div>
+            <div class="hud-metrics">
+                <div class="metric-group">
+                    <span class="metric-label">THERMOPILE CORE</span>
+                    <div class="energy-bar-track">
+                        <div class="energy-bar-fill" id="hud-energy-fill" style="width: 100%;"></div>
+                    </div>
+                </div>
+                <div class="metric-group">
+                    <span class="metric-label">COBALT ORE</span>
+                    <span class="metric-value" id="hud-score">0000</span>
+                </div>
+            </div>
+        </header>
+
+        <div id="game-container">
+            <canvas id="gameCanvas" width="960" height="540"></canvas>
+        </div>
+
+        <footer id="hud-bottom">
+            <div class="controls-hint">
+                <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> MOVE</span>
+                <span><kbd>SPACE</kbd> PULSE / ACTION</span>
+                <span><kbd>P</kbd> PAUSE</span>
+            </div>
+            <div class="system-status">
+                <span class="status-text" id="hud-status">SYSTEMS ONLINE</span>
+            </div>
+        </footer>
     </div>
     <script src="game.js"></script>
 </body>
