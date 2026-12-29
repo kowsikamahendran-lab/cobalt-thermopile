@@ -327,10 +327,13 @@ function checkAuxiliaryDoorUnlock() {
 
     const allNodesActive = levelObjs.thermopileNodes.every(n => n.energized);
     const allEmbersCollected = levelObjs.coolingEmbers.every(e => e.collected);
+    const hasEnoughEnergy = gameState.level === 2 ? gameState.energy >= 40 : true;
 
-    if (allNodesActive && allEmbersCollected) {
+    if (allNodesActive && allEmbersCollected && hasEnoughEnergy) {
         levelObjs.auxiliaryDoor.isOpen = true;
         showFeedback('THERMOPILE CHARGED — AUXILIARY DOOR UNLOCKED', 3.5);
+    } else if (allNodesActive && allEmbersCollected && !hasEnoughEnergy) {
+        showFeedback('LOW ENERGY — NEED 40% ENERGY TO OPEN DOOR', 2.8);
     } else if (allNodesActive && !allEmbersCollected) {
         showFeedback('NODES ACTIVE — COLLECT REMAINING EMBERS TO OPEN DOOR', 2.8);
     }
@@ -1168,10 +1171,33 @@ function drawLevel2Environment() {
     ctx.strokeStyle = door.isOpen ? '#00e5ff' : '#334e73';
     ctx.lineWidth = 2;
     ctx.strokeRect(door.x - 4, door.y - 4, door.width + 8, door.height + 4);
-    ctx.fillStyle = '#1b2a40';
-    ctx.fillRect(door.x, door.y, door.width, door.height * (1 - door.openProgress));
+
+    if (door.openProgress > 0) {
+        ctx.fillStyle = `rgba(0, 229, 255, ${0.25 * door.openProgress})`;
+        ctx.fillRect(door.x, door.y, door.width, door.height);
+    }
+
+    const panelHeight = door.height * (1 - door.openProgress);
+    if (panelHeight > 1) {
+        ctx.fillStyle = '#1b2a40';
+        ctx.fillRect(door.x, door.y, door.width, panelHeight);
+        ctx.strokeStyle = '#283f61';
+        for (let y = door.y + 16; y < door.y + panelHeight; y += 16) {
+            ctx.beginPath();
+            ctx.moveTo(door.x, y);
+            ctx.lineTo(door.x + door.width, y);
+            ctx.stroke();
+        }
+    }
+
     ctx.fillStyle = door.isOpen ? '#00e5ff' : '#ef4444';
     ctx.fillRect(door.x + door.width / 2 - 4, door.y - 12, 8, 5);
+    if (door.isOpen) {
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = 'bold 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('EXIT', door.x + door.width / 2, door.y - 18);
+    }
     ctx.restore();
 }
 
@@ -1266,7 +1292,11 @@ function render() {
     if (gameState.current === GAME_STATES.PAUSED) {
         drawOverlayBanner('SYSTEMS PAUSED', 'Press P to Resume | Press R to Restart');
     } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
-        drawOverlayBanner('SECTOR 01 COMPLETE', 'Press N or Enter for Sector 02 | Press R to Restart');
+        if (gameState.level === 1) {
+            drawOverlayBanner('SECTOR 01 COMPLETE', 'Press N or Enter for Sector 02 | Press R to Restart');
+        } else {
+            drawOverlayBanner('SECTOR 02 COMPLETE', 'All Thermopiles Charged — Press R to Replay Sector 02');
+        }
     } else if (gameState.current === GAME_STATES.GAME_OVER) {
         drawOverlayBanner('THERMAL CORE DEPLETED', 'Press R to Restart Sector 01');
     }
