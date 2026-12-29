@@ -541,6 +541,34 @@ function setupEngineListeners() {
         }
     });
 
+    canvas.addEventListener('click', (e) => {
+        if (gameState.current === GAME_STATES.PAUSED) {
+            togglePause();
+            return;
+        }
+        if (gameState.current === GAME_STATES.GAME_OVER) {
+            restartCurrentLevel();
+            return;
+        }
+        if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
+            if (gameState.level === 1) startLevel(2);
+            else restartCurrentLevel();
+            return;
+        }
+        if (gameState.current === GAME_STATES.PLAYING) {
+            const rect = canvas.getBoundingClientRect();
+            const clickX = (e.clientX - rect.left) * (GAME_WIDTH / rect.width);
+            const clickY = (e.clientY - rect.top) * (GAME_HEIGHT / rect.height);
+            const levelObjs = getCurrentLevelObjects();
+            for (const node of levelObjs.thermopileNodes) {
+                if (Math.hypot(clickX - node.x, clickY - node.y) <= node.radius + 12) {
+                    handlePlayerAction();
+                    return;
+                }
+            }
+        }
+    });
+
     window.addEventListener('keyup', (e) => {
         keys[e.code] = false;
     });
@@ -1201,24 +1229,26 @@ function drawLevel2Environment() {
     ctx.restore();
 }
 
-function drawLevel1ObjectiveHUD() {
-    const activeNodes = level1Objects.thermopileNodes.filter(n => n.energized).length;
-    const totalNodes = level1Objects.thermopileNodes.length;
-    const collectedEmbers = level1Objects.coolingEmbers.filter(e => e.collected).length;
-    const totalEmbers = level1Objects.coolingEmbers.length;
-    const doorOpen = level1Objects.auxiliaryDoor.isOpen;
+function drawObjectiveHUD() {
+    const levelObjs = getCurrentLevelObjects();
+    const activeNodes = levelObjs.thermopileNodes.filter(n => n.energized).length;
+    const totalNodes = levelObjs.thermopileNodes.length;
+    const collectedEmbers = levelObjs.coolingEmbers.filter(e => e.collected).length;
+    const totalEmbers = levelObjs.coolingEmbers.length;
+    const doorOpen = levelObjs.auxiliaryDoor.isOpen;
+    const boxHeight = gameState.level === 2 ? 104 : 74;
 
     ctx.save();
     ctx.fillStyle = 'rgba(11, 16, 24, 0.82)';
-    ctx.fillRect(16, 16, 230, 74);
+    ctx.fillRect(16, 16, 240, boxHeight);
     ctx.strokeStyle = '#1f6feb';
     ctx.lineWidth = 1;
-    ctx.strokeRect(16, 16, 230, 74);
+    ctx.strokeRect(16, 16, 240, boxHeight);
 
     ctx.font = 'bold 11px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7dd3fc';
-    ctx.fillText('SECTOR 01 OBJECTIVES', 26, 33);
+    ctx.fillText(`SECTOR 0${gameState.level} OBJECTIVES`, 26, 33);
 
     ctx.font = '11px "Consolas", monospace';
     ctx.fillStyle = activeNodes === totalNodes ? '#00e5ff' : '#cbd5e1';
@@ -1229,6 +1259,18 @@ function drawLevel1ObjectiveHUD() {
 
     ctx.fillStyle = doorOpen ? '#00e5ff' : '#f87171';
     ctx.fillText(`AUXILIARY DOOR   : ${doorOpen ? 'OPEN' : 'LOCKED'}`, 26, 81);
+
+    if (gameState.level === 2) {
+        const empText = empState.lockedNode
+            ? `LOCKED (${empState.lockTimer.toFixed(1)}s)`
+            : 'CLEAR';
+        ctx.fillStyle = empState.lockedNode ? '#facc15' : '#94a3b8';
+        ctx.fillText(`EMP STATUS       : ${empText}`, 26, 96);
+
+        const tremorText = tremorState.activeTimer > 0 ? 'ACTIVE' : 'STABLE';
+        ctx.fillStyle = tremorState.activeTimer > 0 ? '#f87171' : '#94a3b8';
+        ctx.fillText(`SEISMIC TREMORS  : ${tremorText}`, 26, 111);
+    }
     ctx.restore();
 }
 
@@ -1285,8 +1327,8 @@ function render() {
         ctx.restore();
     }
 
-    if (gameState.level === 1 && gameState.current === GAME_STATES.PLAYING) {
-        drawLevel1ObjectiveHUD();
+    if (gameState.current === GAME_STATES.PLAYING) {
+        drawObjectiveHUD();
     }
 
     if (gameState.current === GAME_STATES.PAUSED) {
