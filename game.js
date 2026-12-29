@@ -37,6 +37,7 @@ class Player {
         this.y = y - this.height;
         this.vx = 0;
         this.vy = 0;
+        this.speed = 240;
         this.facing = 1; // 1 = right, -1 = left
         this.state = 'idle'; // 'idle' | 'walk' | 'jump'
         this.animTimer = 0;
@@ -45,6 +46,52 @@ class Player {
 
     update(deltaTime) {
         this.animTimer += deltaTime;
+
+        let dx = 0;
+        let dy = 0;
+
+        if (keys['ArrowLeft'] || keys['KeyA']) dx -= 1;
+        if (keys['ArrowRight'] || keys['KeyD']) dx += 1;
+        if (keys['ArrowUp'] || keys['KeyW']) dy -= 1;
+        if (keys['ArrowDown'] || keys['KeyS']) dy += 1;
+
+        if (dx !== 0 && dy !== 0) {
+            const inv = 1 / Math.SQRT2;
+            dx *= inv;
+            dy *= inv;
+        }
+
+        if (dx !== 0) {
+            this.facing = dx > 0 ? 1 : -1;
+        }
+
+        this.state = (dx !== 0 || dy !== 0) ? 'walk' : 'idle';
+
+        // Horizontal movement + boundary & obstacle collision
+        const nextX = this.x + dx * this.speed * deltaTime;
+        const minX = 62;
+        const maxX = GAME_WIDTH - 62 - this.width;
+        this.x = Math.max(minX, Math.min(maxX, nextX));
+
+        for (const obs of solidObstacles) {
+            if (rectsOverlap(this.x, this.y, this.width, this.height, obs.x, obs.y, obs.width, obs.height)) {
+                if (dx > 0) this.x = obs.x - this.width;
+                else if (dx < 0) this.x = obs.x + obs.width;
+            }
+        }
+
+        // Vertical movement + boundary & obstacle collision
+        const nextY = this.y + dy * this.speed * deltaTime;
+        const minY = 96;
+        const maxY = FLOOR_Y - this.height;
+        this.y = Math.max(minY, Math.min(maxY, nextY));
+
+        for (const obs of solidObstacles) {
+            if (rectsOverlap(this.x, this.y, this.width, this.height, obs.x, obs.y, obs.width, obs.height)) {
+                if (dy > 0) this.y = obs.y - this.height;
+                else if (dy < 0) this.y = obs.y + obs.height;
+            }
+        }
     }
 
     render(ctx) {
@@ -114,6 +161,15 @@ class Player {
     }
 }
 
+// Input State
+const keys = {};
+
+// Solid environmental obstacles (machinery)
+const solidObstacles = [
+    { x: 76, y: FLOOR_Y - 110, width: 72, height: 110 }, // Cobalt Drill Rig
+    { x: GAME_WIDTH - 158, y: FLOOR_Y - 75, width: 82, height: 75 } // Ore Hopper
+];
+
 // HUD Elements
 const hudLevel = document.getElementById('hud-level');
 const hudEnergyFill = document.getElementById('hud-energy-fill');
@@ -143,11 +199,23 @@ function init() {
     requestAnimationFrame(gameLoop);
 }
 
+function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
 function setupEngineListeners() {
     window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+            e.preventDefault();
+        }
+        keys[e.code] = true;
         if (e.key === 'p' || e.key === 'P') {
             togglePause();
         }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
     });
 }
 
