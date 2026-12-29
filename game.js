@@ -73,7 +73,7 @@ class Player {
         const maxX = GAME_WIDTH - 62 - this.width;
         this.x = Math.max(minX, Math.min(maxX, nextX));
 
-        for (const obs of solidObstacles) {
+        for (const obs of getActiveObstacles()) {
             if (rectsOverlap(this.x, this.y, this.width, this.height, obs.x, obs.y, obs.width, obs.height)) {
                 if (dx > 0) this.x = obs.x - this.width;
                 else if (dx < 0) this.x = obs.x + obs.width;
@@ -86,7 +86,7 @@ class Player {
         const maxY = FLOOR_Y - this.height;
         this.y = Math.max(minY, Math.min(maxY, nextY));
 
-        for (const obs of solidObstacles) {
+        for (const obs of getActiveObstacles()) {
             if (rectsOverlap(this.x, this.y, this.width, this.height, obs.x, obs.y, obs.width, obs.height)) {
                 if (dy > 0) this.y = obs.y - this.height;
                 else if (dy < 0) this.y = obs.y + obs.height;
@@ -196,6 +196,34 @@ const level1Objects = {
     }
 };
 
+// Level 2 Advanced Underground Mining Layout Objects
+const level2Objects = {
+    thermopileNodes: [
+        { id: 'A', x: 240, y: 200, radius: 22, energized: false },
+        { id: 'B', x: 420, y: 310, radius: 22, energized: false },
+        { id: 'C', x: 560, y: 185, radius: 22, energized: false },
+        { id: 'D', x: 720, y: 300, radius: 22, energized: false }
+    ],
+    coolingEmbers: [
+        { x: 190, y: 390, radius: 14, collected: false },
+        { x: 480, y: 130, radius: 14, collected: false },
+        { x: 640, y: 390, radius: 14, collected: false },
+        { x: 800, y: 165, radius: 14, collected: false }
+    ],
+    extraStructures: [
+        { x: 468, y: 230, width: 24, height: 110 }, // Central Coolant Pylon
+        { x: 295, y: 340, width: 70, height: 22 }   // Industrial Bulkhead
+    ],
+    auxiliaryDoor: {
+        x: GAME_WIDTH - 112,
+        y: FLOOR_Y - 96,
+        width: 44,
+        height: 96,
+        isOpen: false,
+        openProgress: 0
+    }
+};
+
 // HUD Elements
 const hudLevel = document.getElementById('hud-level');
 const hudEnergyFill = document.getElementById('hud-energy-fill');
@@ -223,6 +251,13 @@ function init() {
     updateHUD();
     lastTime = performance.now();
     requestAnimationFrame(gameLoop);
+}
+
+function getActiveObstacles() {
+    if (gameState.level === 2) {
+        return solidObstacles.concat(level2Objects.extraStructures);
+    }
+    return solidObstacles;
 }
 
 function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
@@ -333,6 +368,11 @@ function handlePlayerAction() {
     }
 }
 
+function startLevel(levelNum) {
+    gameState.level = levelNum;
+    restartCurrentLevel();
+}
+
 function restartCurrentLevel() {
     gameState.energy = gameState.maxEnergy;
     gameState.score = 0;
@@ -376,6 +416,11 @@ function setupEngineListeners() {
         }
         if (e.key === 'r' || e.key === 'R') {
             restartCurrentLevel();
+        }
+        if ((e.key === 'n' || e.key === 'N' || e.code === 'Enter') &&
+            gameState.current === GAME_STATES.LEVEL_COMPLETE &&
+            gameState.level === 1) {
+            startLevel(2);
         }
     });
 
@@ -849,6 +894,106 @@ function drawOverlayBanner(title, subtitle) {
     ctx.restore();
 }
 
+function drawLevel2Environment() {
+    // Additional Industrial Structures
+    for (const s of level2Objects.extraStructures) {
+        ctx.save();
+        ctx.fillStyle = '#162235';
+        ctx.fillRect(s.x, s.y, s.width, s.height);
+        ctx.strokeStyle = '#2e4a73';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(s.x, s.y, s.width, s.height);
+
+        ctx.fillStyle = 'rgba(0, 229, 255, 0.35)';
+        ctx.fillRect(s.x + 4, s.y + 4, Math.max(4, s.width - 8), 4);
+        ctx.restore();
+    }
+
+    // Multi-Node Thermopile Conduits (A -> B -> C -> D)
+    const nodes = level2Objects.thermopileNodes;
+    ctx.save();
+    ctx.strokeStyle = '#1f6feb';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(nodes[0].x, nodes[0].y);
+    for (let i = 1; i < nodes.length; i++) {
+        ctx.lineTo(nodes[i].x, nodes[i].y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(nodes[0].x, nodes[0].y);
+    for (let i = 1; i < nodes.length; i++) {
+        ctx.lineTo(nodes[i].x, nodes[i].y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Multi-Node Thermopile Nodes
+    for (const node of nodes) {
+        const pulse = 0.5 + 0.3 * Math.sin(elapsedTime * 3);
+        ctx.save();
+        ctx.fillStyle = '#162336';
+        ctx.strokeStyle = node.energized ? '#00e5ff' : '#2e4a73';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = node.energized ? 18 : 8;
+        ctx.fillStyle = node.energized
+            ? '#00e5ff'
+            : `rgba(31, 111, 235, ${pulse + 0.25})`;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = 'bold 11px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`NODE ${node.id}`, node.x, node.y - node.radius - 8);
+        ctx.restore();
+    }
+
+    // Cooling Embers
+    for (const ember of level2Objects.coolingEmbers) {
+        if (ember.collected) continue;
+        const flicker = 0.65 + 0.3 * Math.sin(elapsedTime * 5 + ember.x);
+        ctx.save();
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = `rgba(56, 189, 248, ${flicker})`;
+        ctx.beginPath();
+        ctx.arc(ember.x, ember.y, ember.radius * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(ember.x, ember.y, ember.radius * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Auxiliary Door
+    const door = level2Objects.auxiliaryDoor;
+    ctx.save();
+    ctx.fillStyle = '#111a28';
+    ctx.fillRect(door.x - 4, door.y - 4, door.width + 8, door.height + 4);
+    ctx.strokeStyle = door.isOpen ? '#00e5ff' : '#334e73';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(door.x - 4, door.y - 4, door.width + 8, door.height + 4);
+    ctx.fillStyle = '#1b2a40';
+    ctx.fillRect(door.x, door.y, door.width, door.height * (1 - door.openProgress));
+    ctx.fillStyle = door.isOpen ? '#00e5ff' : '#ef4444';
+    ctx.fillRect(door.x + door.width / 2 - 4, door.y - 12, 8, 5);
+    ctx.restore();
+}
+
 function drawLevel1ObjectiveHUD() {
     const activeNodes = level1Objects.thermopileNodes.filter(n => n.energized).length;
     const totalNodes = level1Objects.thermopileNodes.length;
@@ -889,6 +1034,8 @@ function render() {
     drawLightingAndParticles();
     if (gameState.level === 1) {
         drawLevel1Environment();
+    } else if (gameState.level === 2) {
+        drawLevel2Environment();
     }
     renderEntities();
 
@@ -925,7 +1072,7 @@ function render() {
     if (gameState.current === GAME_STATES.PAUSED) {
         drawOverlayBanner('SYSTEMS PAUSED', 'Press P to Resume | Press R to Restart');
     } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
-        drawOverlayBanner('SECTOR 01 COMPLETE', 'Thermopile Charged — Press R to Restart');
+        drawOverlayBanner('SECTOR 01 COMPLETE', 'Press N or Enter for Sector 02 | Press R to Restart');
     } else if (gameState.current === GAME_STATES.GAME_OVER) {
         drawOverlayBanner('THERMAL CORE DEPLETED', 'Press R to Restart Sector 01');
     }
